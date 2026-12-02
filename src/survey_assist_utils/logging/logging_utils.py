@@ -11,16 +11,15 @@ from datetime import datetime
 from typing import Any, Union
 
 # Import cloud logging at module level
-GCP_LOGGING_AVAILABLE = False  # pylint: disable=invalid-name
 gcp_logging: Any = None
 
 try:
     from google.cloud import logging as _gcp_logging  # type: ignore
 
     gcp_logging = _gcp_logging
-    GCP_LOGGING_AVAILABLE = True  # pylint: disable=invalid-name
+    GCP_LOGGING_AVAILABLE = True
 except ImportError:
-    pass
+    GCP_LOGGING_AVAILABLE = False
 
 # Constants
 MAX_MODULE_NAME_LENGTH = 20
