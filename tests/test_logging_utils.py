@@ -10,6 +10,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from survey_assist_utils import get_logger
+from survey_assist_utils.logging.logging_utils import GKEJSONFormatter
 
 
 @pytest.fixture
@@ -150,3 +151,70 @@ def test_log_format_no_duplicate_severity():
 
     # Clean up
     root_logger.removeHandler(handler)
+
+
+@pytest.fixture
+def gke_env(monkeypatch):
+    """Simulate a GKE pod: Kubernetes is set, Cloud Run is not."""
+    monkeypatch.delenv("K_SERVICE", raising=False)
+    monkeypatch.setenv("KUBERNETES_SERVICE_HOST", "10.0.0.1")
+
+
+def test_gke_logs_json_with_severity_to_stdout(gke_env, capsys):
+    """On GKE, logs go to stdout as JSON with the right severity."""
+    logger = get_logger("test_module")
+    logger.info("Request completed", elapsed_time_ms=115.71)
+
+    captured = capsys.readouterr()
+    assert captured.err == ""
+
+    log_data = json.loads(captured.out.strip())
+    assert log_data["severity"] == "INFO"
+    assert log_data["message"] == "Request completed"
+    assert log_data["elapsed_time_ms"] == 115.71  # noqa: PLR2004
+    assert log_data["logger"] == "test_module"
+
+
+@pytest.mark.parametrize("level", ["debug", "info", "warning", "error", "critical"])
+def test_gke_severity_matches_level(gke_env, capsys, level):
+    """Each log level is written with the matching severity."""
+    logger = get_logger("test_module", level="DEBUG")
+    getattr(logger, level)("Test message")
+
+    log_data = json.loads(capsys.readouterr().out.strip())
+    assert log_data["severity"] == level.upper()
+
+
+def test_cloud_run_takes_priority_over_gke(monkeypatch, mock_gcp_logging):
+    """If both are set, the Cloud Run logger is still used."""
+    monkeypatch.setenv("K_SERVICE", "test-service")
+    monkeypatch.setenv("KUBERNETES_SERVICE_HOST", "10.0.0.1")
+
+    logger = get_logger("test_module")
+    assert hasattr(logger.logger, "log_text")
+
+
+def test_local_logging_unchanged(monkeypatch, capsys):
+    """Outside GKE and Cloud Run, logs stay as plain text."""
+    monkeypatch.delenv("K_SERVICE", raising=False)
+    monkeypatch.delenv("KUBERNETES_SERVICE_HOST", raising=False)
+
+    logger = get_logger("test_module")
+    logger.info("Local message")
+
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert " - INFO - test_module - " in captured.err
+
+
+def test_gke_formatter_handles_plain_text():
+    """A message that isn't JSON is still written as valid JSON."""
+    record = logging.LogRecord(
+        "test_module", logging.WARNING, __file__, 1, "plain text", None, None
+    )
+    log_data = json.loads(GKEJSONFormatter().format(record))
+    assert log_data == {
+        "message": "plain text",
+        "severity": "WARNING",
+        "logger": "test_module",
+    }

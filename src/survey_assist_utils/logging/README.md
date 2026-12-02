@@ -55,6 +55,7 @@ logger = get_logger(__name__, level='DEBUG')
 
 The logger automatically detects the environment:
 - In GCP Cloud Run: Uses `google-cloud-logging` when `K_SERVICE` environment variable is set
+- In GKE: Writes one JSON line per log to stdout, with a `severity` field, when `KUBERNETES_SERVICE_HOST` is set. GKE marks plain text on stderr as ERROR, so this keeps the real log level.
 - Local: Falls back to standard Python logging with console output
 - Graceful fallback: If GCP dependencies are unavailable, automatically uses local logging
 
@@ -76,6 +77,13 @@ The logger automatically detects the environment:
     "action": "login"
 }
 ```
+
+### GKE
+```json
+{"message": "Log message", "module": "module_name", "func": "func_name", "user_id": 123, "severity": "INFO", "logger": "module_name"}
+```
+
+Cloud Logging shows the `severity` as the log level, and the other fields can be filtered on under `jsonPayload`.
 
 ## Best Practices
 

@@ -7,6 +7,7 @@ import inspect
 import json
 import logging
 import os
+import sys
 from datetime import datetime
 from typing import Any, Union
 
@@ -66,6 +67,39 @@ class EnhancedJSONEncoder(json.JSONEncoder):
         return super().default(o)
 
 
+class GKEJSONFormatter(logging.Formatter):
+    """Format log records as one JSON line that GKE's logging agent understands.
+
+    GKE marks plain text written to stderr as ERROR. Writing JSON with a
+    ``severity`` field to stdout lets Cloud Logging show the real level, and
+    the context fields become searchable under ``jsonPayload``.
+    """
+
+    def format(self, record: logging.LogRecord) -> str:
+        """Return the record as a single line of JSON with a severity field.
+
+        Args:
+            record (logging.LogRecord): The log record to format.
+
+        Returns:
+            str: The JSON line to write.
+        """
+        message = record.getMessage()
+        try:
+            payload = json.loads(message)
+        except ValueError:
+            payload = None
+        if not isinstance(payload, dict):
+            payload = {"message": message}
+
+        payload["severity"] = record.levelname
+        payload["logger"] = record.name
+        if record.exc_info:
+            payload["exception"] = self.formatException(record.exc_info)
+
+        return json.dumps(payload, cls=EnhancedJSONEncoder)
+
+
 class SurveyAssistLogger:
     """A custom logger class that handles both local and GCP logging."""
 
@@ -120,7 +154,30 @@ class SurveyAssistLogger:
         """
         if os.environ.get("K_SERVICE") and GCP_LOGGING_AVAILABLE:
             return self._setup_gcp_logger()
+        if os.environ.get("KUBERNETES_SERVICE_HOST"):
+            return self._setup_gke_logger()
         return self._setup_local_logger()
+
+    def _setup_gke_logger(self) -> logging.Logger:
+        """Set up a logger for GKE that writes JSON lines to stdout.
+
+        Returns:
+            logging.Logger: The configured GKE logger
+        """
+        logger = logging.getLogger(self.name)
+        logger.setLevel(getattr(logging, self.level))
+
+        # Remove any existing handlers to prevent duplicates
+        logger.handlers = []
+
+        handler = logging.StreamHandler(sys.stdout)
+        handler.setFormatter(GKEJSONFormatter())
+        logger.addHandler(handler)
+
+        # Prevent propagation to root logger to avoid duplicate messages
+        logger.propagate = False
+
+        return logger
 
     def _setup_local_logger(self) -> logging.Logger:
         """Set up a local logger with console output.
