@@ -13,6 +13,7 @@ Functions:
         Generate an API token using a JWT at the CLI.
 
 """
+
 import argparse
 import json
 import os
