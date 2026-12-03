@@ -154,7 +154,7 @@ def step_1(  # pylint: disable=R0917,R0913 # noqa: PLR0913
         try:
             response.raise_for_status()
             request_succeeded = True
-            response_status_code = response.status_code
+            response_status_code: int | str = response.status_code
             response_time = response.elapsed.total_seconds()
         except requests.exceptions.HTTPError as e:
             logger_tool.error(

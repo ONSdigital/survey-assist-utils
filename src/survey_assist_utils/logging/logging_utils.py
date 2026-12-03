@@ -12,7 +12,6 @@ from datetime import datetime
 from typing import Any, Union
 
 # Import cloud logging at module level
-GCP_LOGGING_AVAILABLE = False
 gcp_logging: Any = None
 
 try:
@@ -21,7 +20,7 @@ try:
     gcp_logging = _gcp_logging
     GCP_LOGGING_AVAILABLE = True
 except ImportError:
-    pass
+    GCP_LOGGING_AVAILABLE = False
 
 # Constants
 MAX_MODULE_NAME_LENGTH = 20
